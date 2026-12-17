@@ -1,16 +1,18 @@
 /**
  * friaryGrounds.js
- * Editable tile map for the first Franciscan playable slice:
- * grounds of Our Lady Mary Untier of Knots Friary + a scrap of street.
+ * Editable tile map for the Franciscan benchmark screen:
+ * the yard of Our Lady Mary Untier of Knots Friary.
  *
  * HOW TO EDIT:
  * Each character is one 32×32 tile (see LEGEND). Keep every row the
- * same length. Spawn `@` and NPC letters are replaced by floor when
- * the map is parsed; their positions become spawn / NPC coords.
+ * same length. `@` is where the pilgrim starts. NPC letters become
+ * people. The friary and the archway are NOT drawn with letters —
+ * their rectangles live in buildingKit.js and town.js stamps them on
+ * top of this ground. That way a door cannot drift away from its mat.
  *
  * WHY a plain string grid:
- * CJ can change walls and props without touching Pixi code. Tests
- * import the same module the game uses.
+ * The yard can change without touching the pixel painter. Tests import
+ * the same rows the game uses.
  */
 
 /** @typedef {"up"|"down"|"left"|"right"} Facing */
@@ -18,89 +20,104 @@
 export const MAP_ID = "friary-grounds";
 
 /**
- * Legend (solid tiles block walking):
- * # wall   . floor/yard   + door (walkable)   , grass
- * T tree (solid)   = road   - road edge   : sidewalk   | crosswalk
- * A altar (solid, interact later)   x crucifix (solid interact)
- * o Our Lady Untier of Knots statue (solid interact)
- * G garden bed (walkable)   n bench (solid)   B building roof/body
- * @ player spawn (becomes grass)   S Local Servant   F garden friar
- * N street neighbor
+ * Where the kit buildings sit, in tiles. Width, height, and the door
+ * come from buildingKit so this list cannot disagree with the paint.
+ */
+export const FRIARY_PLACEMENTS = [
+  { id: "friary", x: 0, y: 0 },
+  { id: "archway", x: 7, y: 0 },
+];
+
+/**
+ * Legend. Solid tiles block walking. Building footprints are stamped
+ * later and are solid even if the letter under them is grass.
+ *
+ * # low stone wall   . grass   , flagstone   g herb bed
+ * T cypress (solid)  O olive (solid)   n bench (solid)   w well (solid)
+ * o Our Lady (solid) x wayside cross (solid)
+ * = road   : sidewalk
+ * @ pilgrim start    S Local Servant   F Brother Garden   N neighbor
  */
 export const LEGEND = {
   "#": { id: "wall", solid: true },
-  ".": { id: "floor", solid: false },
-  "+": { id: "door", solid: false },
-  ",": { id: "grass", solid: false },
-  T: { id: "tree", solid: true },
-  "=": { id: "road", solid: false },
-  "-": { id: "roadLine", solid: false },
-  ":": { id: "sidewalk", solid: false },
-  "|": { id: "crosswalk", solid: false },
-  A: { id: "altar", solid: true },
-  x: { id: "crucifix", solid: true },
-  o: { id: "ourLady", solid: true },
-  G: { id: "garden", solid: false },
+  ".": { id: "grass", solid: false },
+  ",": { id: "flagstone", solid: false },
+  g: { id: "herb", solid: false },
+  T: { id: "cypress", solid: true },
+  O: { id: "olive", solid: true },
   n: { id: "bench", solid: true },
-  B: { id: "building", solid: true },
-  "@": { id: "grass", solid: false },
-  S: { id: "floor", solid: false },
-  F: { id: "garden", solid: false },
+  w: { id: "well", solid: true },
+  o: { id: "ourLady", solid: true },
+  x: { id: "crucifix", solid: true },
+  "=": { id: "road", solid: false },
+  ":": { id: "sidewalk", solid: false },
+  "@": { id: "flagstone", solid: false },
+  S: { id: "flagstone", solid: false },
+  F: { id: "herb", solid: false },
   N: { id: "sidewalk", solid: false },
 };
 
 /**
- * 24 wide × 16 tall — fits a handheld screen while staying editable.
- * Top: friary + chapel + garden. Bottom: gate to Ironbridge street.
+ * 24 wide × 16 tall.
+ * Top: friary (stamped on columns 0–5) and archway (columns 7–9).
+ * Middle: flagstone yard, servant, herbs, well, bench, trees.
+ * Row 8: low wall with a gate. South of that, the street and the neighbor.
  */
 export const RAW_ROWS = [
-  // 24 characters wide — count carefully when editing
-  "########################", // 0
-  "#BBBBBB##BBBBBB#,,,,,,,T", // 1 friary + chapel shells
-  "#B....B##B.Ao.B#,,TTT,,,", // 2 Our Lady o, altar A
-  "#B....+##B..x.B#,,GGG,,,", // 3 crucifix x, doors +
-  "#BBBBBB##BB+BBB#,,GGG,,,", // 4
-  "#.................,,,,,,", // 5 yard (24)
-  "#........S.......n,,,,,,", // 6 Local Servant S, bench n
-  "#..............F.GG,,,,,", // 7 garden friar F
-  "#,,,,n,,,,,,,,,,,GG,,,,,", // 8
-  "#######+################", // 9 gate to street
-  ":::::::|::::::::::::::::", // 10 sidewalk
-  "=======|================", // 11 road
-  "-------|----------------", // 12 center line
-  "=======|================", // 13 road
-  ":::::::|::::N:::::::::::", // 14 neighbor N
-  "########################", // 15
+  "........................",
+  "........................",
+  "........................",
+  "........................",
+  "......T.,...............",
+  ",,,,@,,S,,,,,,,,,,,,,,,,",
+  "T,,,,,,,w,o,,T,,,,,,,,,,",
+  ",,,g,g,,n,x,F,O,,T,,,,,,",
+  "####..##################",
+  "........................",
+  "::::::::::::::::::::::::",
+  "========================",
+  "========================",
+  ":::::N::::::::::::::::::",
+  "........................",
+  "........................",
 ];
 
 /**
- * Parse RAW_ROWS into width/height, tiles[y][x], spawn, and NPCs.
- * Pure — safe for Vitest.
+ * Parse the letters into tiles, spawn, and NPCs.
+ * Does not stamp buildings — town.js does that, then exports FRIARY_MAP.
+ * @param {string[]} [rows]
  */
-export function parseFriaryMap() {
-  const height = RAW_ROWS.length;
-  const width = RAW_ROWS[0].length;
-  for (const row of RAW_ROWS) {
+export function parseFriaryGround(rows = RAW_ROWS) {
+  const height = rows.length;
+  const width = rows[0].length;
+  for (const row of rows) {
     if (row.length !== width) {
       throw new Error("friaryGrounds: every row must be the same length");
     }
   }
 
-  /** @type {{ id: string, solid: boolean, ch: string }[][]} */
+  /** @type {{ id: string, solid: boolean, ch: string, paint: string, buildingId: string | null }[][]} */
   const tiles = [];
-  let spawn = { x: 1, y: 5 };
+  let spawn = { x: 4, y: 6 };
   /** @type {{ id: string, name: string, x: number, y: number, facing: Facing }[]} */
   const npcs = [];
 
   for (let y = 0; y < height; y += 1) {
     const row = [];
     for (let x = 0; x < width; x += 1) {
-      const ch = RAW_ROWS[y][x];
+      const ch = rows[y][x];
       const def = LEGEND[ch] || LEGEND["."];
-      row.push({ id: def.id, solid: def.solid, ch });
+      row.push({
+        id: def.id,
+        solid: def.solid,
+        ch,
+        // paint stays put when a building is stamped, so roof corners
+        // can still show the yard underneath.
+        paint: def.id,
+        buildingId: null,
+      });
 
       if (ch === "@") spawn = { x, y };
-      // Default spawn if no @: open yard near servant
       if (ch === "S") {
         npcs.push({
           id: "local-servant",
@@ -109,7 +126,6 @@ export function parseFriaryMap() {
           y,
           facing: "down",
         });
-        spawn = { x, y: y + 1 };
       }
       if (ch === "F") {
         npcs.push({
@@ -133,11 +149,6 @@ export function parseFriaryMap() {
     tiles.push(row);
   }
 
-  // Prefer grass south of the servant if that tile is walkable.
-  if (tiles[spawn.y]?.[spawn.x]?.solid) {
-    spawn = { x: 8, y: 5 };
-  }
-
   return {
     id: MAP_ID,
     width,
@@ -145,7 +156,6 @@ export function parseFriaryMap() {
     tiles,
     spawn,
     npcs,
-    /** Interactables that are props, not NPCs. */
     props: findProps(tiles),
   };
 }
@@ -154,14 +164,11 @@ function findProps(tiles) {
   const props = [];
   for (let y = 0; y < tiles.length; y += 1) {
     for (let x = 0; x < tiles[y].length; x += 1) {
-      const id = tiles[y][x].id;
-      if (id === "ourLady" || id === "crucifix" || id === "altar") {
+      const id = tiles[y][x].paint;
+      if (id === "ourLady" || id === "crucifix") {
         props.push({ id, x, y });
       }
     }
   }
   return props;
 }
-
-/** Cached parse for the game loop. */
-export const FRIARY_MAP = parseFriaryMap();

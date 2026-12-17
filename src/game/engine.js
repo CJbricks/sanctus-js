@@ -11,7 +11,7 @@
  * React canvas host.
  */
 
-import { Application, Container } from "pixi.js";
+import { Application, Container, TextureStyle } from "pixi.js";
 import { VIEW_HEIGHT, VIEW_WIDTH } from "@/lib/constants";
 import {
   playConfirmBeep,
@@ -36,23 +36,23 @@ import { loadSave } from "@/lib/save";
  * @param {() => void} [handlers.onTitle]
  */
 export async function createGameEngine(host, handlers) {
+  // Nearest-neighbor is the default for every texture this app uploads.
+  // CSS then scales the canvas by a whole number of pixels (see --game-scale).
+  TextureStyle.defaultOptions.scaleMode = "nearest";
+
   const app = new Application();
   await app.init({
     width: VIEW_WIDTH,
     height: VIEW_HEIGHT,
-    backgroundColor: 0x1a2a4a,
+    backgroundColor: 0x6d8a3e,
     antialias: false,
-    // WHY roundPixels + nearest resolution: keeps 32×32 art crisp.
     roundPixels: true,
     resolution: 1,
     autoDensity: false,
   });
 
-  // Force nearest-neighbor on the canvas element Pixi created.
   const canvas = app.canvas;
   canvas.style.imageRendering = "pixelated";
-  canvas.style.width = "100%";
-  canvas.style.height = "auto";
   canvas.style.display = "block";
   host.appendChild(canvas);
 

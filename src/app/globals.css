@@ -8,12 +8,13 @@
  */
 
 :root {
+  --game-scale: 2;
   --sanctus-bg-top: #1a2a4a;
   --sanctus-bg-bottom: #0d1524;
-  --sanctus-parchment: #f2e6c8;
-  --sanctus-ink: #2a1f14;
-  --sanctus-gold: #c9a227;
-  --sanctus-frame: #3a2c1c;
+  --sanctus-parchment: #f6f1e4;
+  --sanctus-ink: #1c140e;
+  --sanctus-gold: #8c3e22;
+  --sanctus-frame: #1c140e;
   --font-pixel: "Press Start 2P", monospace;
 }
 
@@ -39,7 +40,7 @@ body {
 }
 
 .game-shell {
-  width: min(100%, 480px);
+  width: calc(var(--game-scale) * 320px);
 }
 
 .game-brand {
@@ -50,8 +51,10 @@ body {
 
 .game-frame {
   position: relative;
-  border: 4px solid var(--sanctus-frame);
-  background: #000;
+  width: calc(var(--game-scale) * 320px);
+  height: calc(var(--game-scale) * 288px);
+  border: calc(var(--game-scale) * 2px) solid var(--sanctus-frame);
+  background: #1c140e;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   overflow: hidden;
 }
@@ -59,8 +62,8 @@ body {
 .game-canvas-host,
 .game-canvas-host canvas {
   display: block;
-  width: 100%;
-  height: auto;
+  width: calc(var(--game-scale) * 320px);
+  height: calc(var(--game-scale) * 288px);
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -77,46 +80,24 @@ body {
 
 .dialogue-box {
   position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
-  padding: 14px 14px 12px;
-  background:
-    linear-gradient(180deg, #f7edd4 0%, var(--sanctus-parchment) 40%, #e8d9b8 100%);
-  color: var(--sanctus-ink);
-  border: 3px solid var(--sanctus-ink);
-  box-shadow:
-    inset 0 0 0 2px var(--sanctus-gold),
-    inset 0 -3px 0 rgba(42, 31, 20, 0.12),
-    0 4px 0 rgba(0, 0, 0, 0.25);
-  font-size: 8px;
-  line-height: 1.7;
+  left: calc(var(--game-scale) * 8px);
+  bottom: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   cursor: pointer;
   z-index: 2;
+  -webkit-font-smoothing: none;
 }
 
-.dialogue-box::before,
-.dialogue-box::after {
-  content: "";
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border: 2px solid var(--sanctus-gold);
-  pointer-events: none;
-}
-
-.dialogue-box::before {
-  top: 4px;
-  left: 4px;
-  border-right: none;
-  border-bottom: none;
-}
-
-.dialogue-box::after {
-  top: 4px;
-  right: 4px;
-  border-left: none;
-  border-bottom: none;
+.dialogue-box canvas {
+  display: block;
+  width: calc(var(--game-scale) * 304px);
+  height: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 .dialogue-speaker {
@@ -126,7 +107,7 @@ body {
 
 .dialogue-hint {
   font-size: 7px;
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 .start-menu {
@@ -200,8 +181,9 @@ body {
 }
 
 @media (min-width: 720px) {
-  /* Desktop still shows touch controls so CJ can click them while learning. */
+  /* Desktop still shows touch controls so CJ can click them while learning.
+     The shell width stays an integer multiple of the 320px canvas. */
   .game-shell {
-    width: min(100%, 560px);
+    width: calc(var(--game-scale) * 320px);
   }
 }
