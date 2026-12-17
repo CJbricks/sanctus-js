@@ -11,7 +11,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { createGameEngine } from "@/game/engine";
 
 /**
  * @param {object} props
@@ -58,12 +57,14 @@ export function GameCanvas({
     if (!host) return undefined;
     let cancelled = false;
 
-    createGameEngine(host, {
+    // Pixi is loaded only after this client node exists, so the server
+    // bundle does not have to start WebGL.
+    import("@/game/engine").then(({ createGameEngine }) => createGameEngine(host, {
       onCallingChosen: (id) => chosenRef.current?.(id),
       onDialogue: (payload) => dialogueRef.current?.(payload),
       onStateChange: (s) => stateRef.current?.(s),
       onOpenMenu: () => menuRef.current?.(),
-    }).then((engine) => {
+    })).then((engine) => {
       if (cancelled) {
         engine.destroy();
         return;

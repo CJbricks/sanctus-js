@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { FRIARY_MAP } from "@/game/maps/friaryGrounds";
+import { FRIARY_MAP } from "@/game/town";
 import {
   canWalk,
   facingFromAction,
@@ -26,9 +26,11 @@ describe("friary map parse", () => {
 });
 
 describe("canWalk / tryStep", () => {
-  it("blocks walls and allows doors/floor", () => {
-    expect(canWalk(FRIARY_MAP, 0, 0)).toBe(false); // corner wall
-    // Find a door tile
+  it("blocks the friary corner and the door, and leaves the mat open", () => {
+    expect(canWalk(FRIARY_MAP, 0, 0)).toBe(false);
+    const mat = FRIARY_MAP.places.find((place) => place.id === "friary");
+    expect(mat).toBeTruthy();
+    expect(canWalk(FRIARY_MAP, mat.tx, mat.ty)).toBe(true);
     let door = null;
     for (let y = 0; y < FRIARY_MAP.height; y += 1) {
       for (let x = 0; x < FRIARY_MAP.width; x += 1) {
@@ -36,7 +38,7 @@ describe("canWalk / tryStep", () => {
       }
     }
     expect(door).not.toBeNull();
-    expect(canWalk(FRIARY_MAP, door.x, door.y)).toBe(true);
+    expect(canWalk(FRIARY_MAP, door.x, door.y)).toBe(false);
   });
 
   it("moves one tile when open, stays when solid", () => {

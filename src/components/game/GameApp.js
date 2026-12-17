@@ -32,6 +32,8 @@ import {
   getCalling,
   isCallingPlayable,
 } from "@/lib/callings";
+import { VIEW_HEIGHT, VIEW_WIDTH } from "@/lib/constants";
+import { integerPixelScale } from "@/lib/scale";
 import { CONTROL_HELP, actionFromKey } from "@/lib/input";
 import {
   advanceDialogue,
@@ -60,6 +62,20 @@ export function GameApp() {
     installAudio();
     saveRef.current = loadSave();
     return subscribeAudio((snap) => setMutedState(snap.muted));
+  }, []);
+
+  // Whole-number canvas scale. A fractional CSS width blurs the pixels.
+  useEffect(() => {
+    function applyScale() {
+      const availW = window.innerWidth - 32;
+      const availH = window.innerHeight - 210;
+      const fitted = integerPixelScale(availW, availH, VIEW_WIDTH, VIEW_HEIGHT);
+      const scale = Math.min(2, fitted);
+      document.documentElement.style.setProperty("--game-scale", String(scale));
+    }
+    applyScale();
+    window.addEventListener("resize", applyScale);
+    return () => window.removeEventListener("resize", applyScale);
   }, []);
 
   // Typewriter tick while a dialogue is open.

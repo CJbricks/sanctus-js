@@ -83,7 +83,7 @@ export function applyQuestAction(state, actionId) {
           "Peace and all good. I am the Local Servant of this house.",
           "Before you may stay, embrace the three counsels — not as vows yet, but as your way of life.",
           "Poverty: give the bag you carry to our neighbor on the street.",
-          "Chastity: pray quietly before Our Lady Untier of Knots in the chapel.",
+          "Chastity: pray quietly before Our Lady Untier of Knots in the courtyard.",
           "Obedience: help Brother Garden exactly as he asks — no more, no less.",
           "Return to me when the three are done.",
         );
@@ -175,7 +175,7 @@ export function currentObjective(state) {
   }
   if (!tasks.introduced) return "Find the Local Servant.";
   if (!tasks.poverty) return "Poverty: give your bag to the neighbor.";
-  if (!tasks.chastity) return "Chastity: pray before Our Lady in the chapel.";
+  if (!tasks.chastity) return "Chastity: pray before Our Lady in the courtyard.";
   if (!tasks.obedience) return "Obedience: help Brother Garden as asked.";
   return "Return to the Local Servant.";
 }

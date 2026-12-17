@@ -1,45 +1,37 @@
 /**
  * overworldScene.js
- * First playable slice: friary grounds + street edge.
+ * The Franciscan friary yard.
  *
- * Graphics upgrade notes:
- * - The tile map is baked once (optionally into a Pixi Texture) so we do
- *   not redraw every grass tuft every frame.
- * - Character poses are cached by look/facing/frame.
- * - Candle flicker redraws only the chapel props on a slow timer.
+ * The ground is one offscreen canvas (art.js). People are small canvases
+ * uploaded as nearest-neighbor sprites. Walking only swaps the sprite
+ * frame — it does not repaint the friary.
+ *
+ * Rules stay in src/lib: movement, quests, and the save shape.
  */
 
-import { Container, Graphics, Sprite } from "pixi.js";
-import { drawMapTiles, drawTile } from "@/game/art/tiles";
-import {
-  drawCharacter,
-  lookForNpc,
-  lookForRank,
-} from "@/game/art/characters";
-import {
-  bakeTexture,
-  characterCacheKey,
-  clearTextureCache,
-  getOrCreate,
-} from "@/game/art/textureCache";
-import { COLORS, fillRect, makeText } from "@/game/draw";
-import { FRIARY_MAP, MAP_ID } from "@/game/maps/friaryGrounds";
-import {
-  CHAR_HEIGHT,
-  TILE_SIZE,
-  VIEW_HEIGHT,
-  VIEW_WIDTH,
-} from "@/lib/constants";
-import {
-  facingFromAction,
-  facingTile,
-  tryStep,
-} from "@/lib/movement";
+import { Container, Sprite, Texture, TextureStyle } from "pixi.js";
+import { paintObjectiveCanvas, paintSpriteCanvas, paintWorldCanvas, SPRITE_H } from "@/game/art";
+import { lookForNpc, lookForRank } from "@/game/art/characters";
+import { characterCacheKey, clearTextureCache } from "@/game/art/textureCache";
+import { FRIARY_MAP, MAP_ID, TILE } from "@/game/town";
+import { TILE_SIZE, VIEW_HEIGHT, VIEW_WIDTH } from "@/lib/constants";
+import { facingFromAction, facingTile, tryStep } from "@/lib/movement";
 import { applyQuestAction, currentObjective } from "@/lib/quests";
 
 const STEP_MS = 160;
 const FRAME_MS = 120;
-const FLICKER_MS = 220;
+
+// Pixi 8 samples textures with nearest-neighbor so the integer scale stays sharp.
+TextureStyle.defaultOptions.scaleMode = "nearest";
+
+function nearest(canvas) {
+  const texture = Texture.from(canvas);
+  if (texture.source) {
+    texture.source.scaleMode = "nearest";
+    texture.source.autoGenerateMipmaps = false;
+  }
+  return texture;
+}
 
 /**
  * @param {object} hooks
@@ -49,48 +41,23 @@ const FLICKER_MS = 220;
  * @param {() => void} [hooks.onOpenMenu]
  * @param {() => void} [hooks.onBeep]
  * @param {() => void} [hooks.onStep]
- * @param {object} [hooks.renderer]  Pixi renderer for texture baking
  */
 export function createOverworldScene(hooks) {
   const map = FRIARY_MAP;
-  const renderer = hooks.renderer || null;
   const root = new Container();
   const world = new Container();
   root.addChild(world);
 
-  // --- Static ground (baked once) ---
-  const tileGfx = new Graphics();
-  // Bake the ground without candle props; flicker layer draws those.
-  drawMapTiles(tileGfx, map, { flicker: 0, skipAnimated: true });
-  const mapTex = bakeTexture(renderer, tileGfx, `map:${MAP_ID}:static`);
-  if (mapTex) {
-    const mapSprite = new Sprite(mapTex);
-    mapSprite.roundPixels = true;
-    world.addChild(mapSprite);
-    tileGfx.destroy();
-  } else {
-    world.addChild(tileGfx);
-  }
+  const mapSprite = new Sprite(nearest(paintWorldCanvas(map)));
+  mapSprite.roundPixels = true;
+  world.addChild(mapSprite);
 
-  // Chapel candles / halo flicker (only those tiles — cheap).
-  const flickerLayer = new Graphics();
-  world.addChild(flickerLayer);
-
-  // Actors: prefer cached textures; fall back to live Graphics.
   const actorLayer = new Container();
+  actorLayer.sortableChildren = true;
   world.addChild(actorLayer);
-  const actorFallback = new Graphics();
-  actorLayer.addChild(actorFallback);
 
-  const hud = new Graphics();
-  root.addChild(hud);
-  const objectiveText = makeText("", {
-    x: 8,
-    y: 6,
-    size: 8,
-    color: COLORS.parchment,
-  });
-  root.addChild(objectiveText);
+  let hudSprite = null;
+  let hudText = "";
 
   let state = syncFromSave(hooks.save);
   /** @type {Set<string>} */
@@ -99,10 +66,10 @@ export function createOverworldScene(hooks) {
   let frameTimer = 0;
   let walkFrame = 0;
   let moving = false;
-  let flicker = 0;
-  let flickerTimer = 0;
   /** @type {Map<string, Sprite>} */
   const actorSprites = new Map();
+  /** @type {Map<string, import("pixi.js").Texture>} */
+  const frames = new Map();
 
   function blockers() {
     return map.npcs.map((n) => ({ x: n.x, y: n.y }));
@@ -110,24 +77,14 @@ export function createOverworldScene(hooks) {
 
   function characterTexture(look, facing, frame) {
     const key = characterCacheKey(look, facing, frame);
-    return getOrCreate(key, () => {
-      if (!renderer || typeof renderer.generateTexture !== "function") {
-        return null;
-      }
-      const g = new Graphics();
-      drawCharacter(g, 0, 0, { look, facing, frame });
-      const tex = renderer.generateTexture(g);
-      g.destroy();
-      return tex;
-    });
+    if (!frames.has(key)) {
+      frames.set(key, nearest(paintSpriteCanvas(look, facing, frame)));
+    }
+    return frames.get(key);
   }
 
-  function placeActor(id, look, facing, frame, px, py) {
+  function placeActor(id, look, facing, frame, tx, ty) {
     const tex = characterTexture(look, facing, frame);
-    if (!tex) {
-      drawCharacter(actorFallback, px, py, { look, facing, frame });
-      return;
-    }
     let sprite = actorSprites.get(id);
     if (!sprite) {
       sprite = new Sprite(tex);
@@ -137,69 +94,59 @@ export function createOverworldScene(hooks) {
     } else if (sprite.texture !== tex) {
       sprite.texture = tex;
     }
-    sprite.x = px;
-    sprite.y = py;
+    // Feet sit on the bottom of the tile. The head hangs into the tile above.
+    sprite.x = tx * TILE_SIZE;
+    sprite.y = ty * TILE_SIZE - (SPRITE_H - TILE_SIZE);
+    sprite.zIndex = ty;
     sprite.visible = true;
   }
 
-  function paintFlicker() {
-    flickerLayer.clear();
-    for (const prop of map.props) {
-      if (prop.id !== "crucifix" && prop.id !== "ourLady") continue;
-      drawTile(
-        flickerLayer,
-        prop.id,
-        prop.x * TILE_SIZE,
-        prop.y * TILE_SIZE,
-        { tx: prop.x, ty: prop.y, flicker },
-      );
+  function paintHud() {
+    const text = currentObjective(state);
+    if (text === hudText && hudSprite) return;
+    hudText = text;
+    const tex = nearest(paintObjectiveCanvas(text));
+    if (!hudSprite) {
+      hudSprite = new Sprite(tex);
+      hudSprite.roundPixels = true;
+      root.addChild(hudSprite);
+    } else {
+      hudSprite.texture = tex;
     }
+    // Sits on the bottom edge. The dialogue plate covers it while someone is talking.
+    hudSprite.x = 8;
+    hudSprite.y = VIEW_HEIGHT - 11;
   }
 
   function paint() {
-    actorFallback.clear();
     for (const sprite of actorSprites.values()) sprite.visible = false;
 
-    for (const npc of map.npcs) {
-      const px = npc.x * TILE_SIZE;
-      const py = npc.y * TILE_SIZE - (CHAR_HEIGHT - TILE_SIZE);
-      placeActor(
-        npc.id,
-        lookForNpc(npc.id),
-        npc.facing,
-        0,
-        px,
-        py,
-      );
+    const drawOrder = [...map.npcs].sort((a, b) => a.y - b.y);
+    for (const npc of drawOrder) {
+      placeActor(npc.id, lookForNpc(npc.id), npc.facing, 0, npc.x, npc.y);
     }
-    const px = state.x * TILE_SIZE;
-    const py = state.y * TILE_SIZE - (CHAR_HEIGHT - TILE_SIZE);
     placeActor(
       "player",
       lookForRank(state.rank),
       state.facing,
       moving ? walkFrame : 0,
-      px,
-      py,
+      state.x,
+      state.y,
     );
     centerCamera();
     paintHud();
   }
 
-  function paintHud() {
-    hud.clear();
-    fillRect(hud, 0, 0, VIEW_WIDTH, 22, COLORS.sky, 0.78);
-    fillRect(hud, 0, 21, VIEW_WIDTH, 1, COLORS.gold, 0.5);
-    objectiveText.text = currentObjective(state);
-  }
-
   function centerCamera() {
-    const focusX = state.x * TILE_SIZE + TILE_SIZE / 2;
-    const focusY = state.y * TILE_SIZE + TILE_SIZE / 2;
+    const focusX = state.x * TILE + TILE / 2;
+    // In the yard, look up so the roof stays on screen while you stand
+    // in front of the door. Farther south, follow the player normally.
+    const lookUp = state.y <= 8 ? TILE * 2 : 0;
+    const focusY = state.y * TILE + TILE / 2 - lookUp;
     let camX = focusX - VIEW_WIDTH / 2;
     let camY = focusY - VIEW_HEIGHT / 2;
-    const maxX = map.width * TILE_SIZE - VIEW_WIDTH;
-    const maxY = map.height * TILE_SIZE - VIEW_HEIGHT;
+    const maxX = map.width * TILE - VIEW_WIDTH;
+    const maxY = map.height * TILE - VIEW_HEIGHT;
     camX = Math.max(0, Math.min(maxX, camX));
     camY = Math.max(0, Math.min(maxY, camY));
     world.x = Math.round(-camX);
@@ -210,11 +157,7 @@ export function createOverworldScene(hooks) {
     const next = {
       ...hooks.save,
       ...state,
-      position: {
-        x: state.x,
-        y: state.y,
-        mapId: MAP_ID,
-      },
+      position: { x: state.x, y: state.y, mapId: MAP_ID },
       facing: state.facing,
       rank: state.rank,
       role: state.role,
@@ -247,6 +190,7 @@ export function createOverworldScene(hooks) {
     const front = facingTile(state.x, state.y, state.facing);
     const npc = map.npcs.find((n) => n.x === front.x && n.y === front.y);
     const prop = map.props.find((p) => p.x === front.x && p.y === front.y);
+    const frontTile = map.tiles[front.y]?.[front.x];
 
     let actionId = null;
     let speaker = "";
@@ -270,10 +214,10 @@ export function createOverworldScene(hooks) {
     } else if (prop?.id === "crucifix") {
       actionId = "crucifix-pray";
       speaker = "";
-    } else if (prop?.id === "altar") {
+    } else if (frontTile?.id === "door") {
       hooks.onDialogue?.({
         speaker: "",
-        lines: ["The altar is set for Mass. You bow quietly and step back."],
+        lines: ["The door is shut. The Local Servant meets seekers in the yard."],
       });
       hooks.onBeep?.();
       return;
@@ -296,7 +240,6 @@ export function createOverworldScene(hooks) {
     hooks.onDialogue?.({ speaker, lines: result.lines });
   }
 
-  paintFlicker();
   paint();
 
   return {
@@ -321,9 +264,7 @@ export function createOverworldScene(hooks) {
         stepCooldown = STEP_MS;
         return;
       }
-      if (action === "a") {
-        interact();
-      }
+      if (action === "a") interact();
     },
     applySave(save) {
       state = syncFromSave(save);
@@ -331,14 +272,7 @@ export function createOverworldScene(hooks) {
     },
     tick(deltaMs) {
       stepCooldown = Math.max(0, stepCooldown - deltaMs);
-      flickerTimer += deltaMs;
-      if (flickerTimer >= FLICKER_MS) {
-        flickerTimer = 0;
-        flicker = (flicker + 1) % 3;
-        paintFlicker();
-      }
-      const dir =
-        firstHeld(["up", "down", "left", "right"], held) || null;
+      const dir = firstHeld(["up", "down", "left", "right"], held);
       if (dir) {
         frameTimer += deltaMs;
         if (frameTimer >= FRAME_MS) {
@@ -361,6 +295,8 @@ export function createOverworldScene(hooks) {
     },
     destroy() {
       clearTextureCache();
+      for (const tex of frames.values()) tex.destroy(true);
+      frames.clear();
       root.destroy({ children: true });
     },
   };

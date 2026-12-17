@@ -119,6 +119,22 @@ describe("migrate", () => {
     expect(next.calendar.weekday).toBe("fri");
   });
 
+  it("keeps a pre-benchmark v1 save playable on the friary grounds", () => {
+    // A blob from before the courtyard screen: no position, no tasks, no facing.
+    const next = migrate({
+      version: 1,
+      callingId: "franciscan",
+      role: "seeker",
+      rank: "applicant",
+    });
+    expect(next).not.toBeNull();
+    expect(next.position.mapId).toBe(MAP_ID);
+    expect(next.facing).toBe("down");
+    expect(next.tasks.introduced).toBe(false);
+    expect(next.hasBag).toBe(true);
+    expect(next.vigor).toBe(10);
+  });
+
   it("rejects wrong versions and unknown callings", () => {
     expect(migrate({ version: 99, callingId: "franciscan" })).toBeNull();
     expect(migrate({ version: 1, callingId: "unknown" })).toBeNull();

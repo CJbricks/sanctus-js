@@ -21,7 +21,8 @@
 import { SAVE_KEY, SAVE_VERSION } from "@/lib/constants";
 import { getCalling, normalizeCallingId } from "@/lib/callings";
 import { createEntryTasks, normalizeEntryTasks } from "@/lib/quests";
-import { FRIARY_MAP, MAP_ID } from "@/game/maps/friaryGrounds";
+import { MAP_ID } from "@/game/maps/friaryGrounds";
+import { FRIARY_MAP } from "@/game/town";
 
 /**
  * Build a brand-new save after the player picks a calling.

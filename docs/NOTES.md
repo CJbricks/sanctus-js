@@ -234,6 +234,30 @@ save.js (map, position, facing, rank, tasks)
 3. In `overworldScene.js` `interact()`, map their id to a `applyQuestAction` id (or a new case in `quests.js`).
 4. Add a Vitest case that the flag or line you care about actually changes.
 
+### Benchmark screen: how the friary yard is drawn
+
+This is the picture CJ signs off on: the outside of **Our Lady Mary Untier of Knots Friary**, the pilgrim, and the Local Servant. One yard. No extra towns.
+
+The drawing is split the same way Brick City splits it. Each file has one job:
+
+| File | Job |
+|---|---|
+| `src/game/maps/friaryGrounds.js` | The letter grid: grass, flagstones, trees, people. Not the building shape. |
+| `src/game/buildingKit.js` | The only list of rectangles for the friary and the archway (roof, wall, door, windows, porch). |
+| `src/game/townThemes.js` | The courtyard colors: olive grass, warm plaster, terracotta, stone. |
+| `src/game/town.js` | Stamps those rectangles onto the grid. The door tile is solid and named. The mat is the walkable tile just outside it. |
+| `src/game/art.js` | Paints pixels onto an offscreen canvas. Smoothing is off. |
+| `src/game/sprites.js` | The pilgrim and the brothers, as grids of pixels. Tests measure the head and the eyes here. |
+| `src/lib/*` | Rules: walking, talking, quests, saves. They do not know about colors. |
+
+**Why the rectangles live in one file.** If the door is painted in one place and the collision is written in another, the step ends up floating. `buildingKit.js` is the source. `town.js` reads the door rectangle and marks that tile solid. `art.js` paints the same rectangle. The mat is the next tile toward the yard, and it is never the road.
+
+**Why the canvas is not smoothed.** The game is 320×288 pixels. Pixi is told `scaleMode: "nearest"` and `roundPixels: true`. The page scales that canvas by a whole number (`--game-scale`, see `src/lib/scale.js`). A fraction such as 1.5 would blur every tile.
+
+**What you should see.** A pitched terracotta roof with a shaded side, plaster courses, stone corners, windows with a frame and a cross mullion, a wooden door whose steps end on the yard edge, a small bell-cote with a plain stone cross (no figure), and a 3×5 sign that says FRIARY. The yard has flagstones, a low stone wall with a gate, herb beds, a cypress, an olive, a well, and a bench. The pilgrim has lay clothes. The Local Servant has a brown habit, a cord with three knots, and a tonsure. Press A in front of him for the dialogue plate: cream fill, dark frame, bitmap letters.
+
+Tests that guard this live next to the code: `buildingKit.test.js` (audit + mats), `townThemes.test.js`, `town.test.js`, `sprites.test.js`, `font3x5.test.js`, and the save tests in `src/lib/save.test.js`.
+
 ### What to build next (for learners)
 
 1. Expand the friary interiors and Five Bridges street beyond the gate.
@@ -290,6 +314,7 @@ save.js (map, position, facing, rank, tasks)
 | D42 | 2026-11-22 | **House rename (Marian titles):** Franciscan *Our Lady Mary Untier of Knots Friary*; Dominican *Our Lady of Victory House of Studies*; Carmelite *Our Lady of Sorrows Monastery*. Cities unchanged. Calling ids unchanged; `migrate()` maps legacy house-name keys | CJ rename briefing |
 | D43 | 2026-11-27 | **First Franciscan playable slice:** friary grounds + street edge map, walk + dialogue, three entry tasks → Postulant, save fields for map/facing/tasks; Dominican/Carmelite stay "coming soon" | CJ slice briefing |
 | D44 | 2026-11-27 | **Graphics quality upgrade:** shared shade-ramp palette + pixel helpers, richer tiles/characters/UI frames, texture cache; Brick City techniques only (no copied art) | CJ art briefing |
+| D45 | 2026-12-17 | **Friary benchmark screen:** one courtyard (friary + archway) drawn from `buildingKit.js` / `townThemes.js` / offscreen `art.js`, with chibi pilgrim + Local Servant, integer pixel scale, and GBC dialogue. Next.js and `eslint-config-next` at 16.5.3. No extra towns or quests | Visual sign-off milestone |
 
 **Changelog — house names (2026-11-22).** Earlier docs used *St. Juniper Friary*, *House of St. Raymond*, and *Monastery of St. Elijah*. Those labels are retired everywhere except this note and the legacy map in `src/lib/callings.js` (for save migration). Cities stay Five Bridges City, Capitol City, and Thornback.
 
