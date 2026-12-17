@@ -8,7 +8,8 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "art:sheets": "node scripts/render-art-sheets.mjs"
   },
   "dependencies": {
     "@chakra-ui/react": "^3.38.0",

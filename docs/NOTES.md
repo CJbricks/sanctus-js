@@ -14,7 +14,8 @@ src/game/                Pixi scenes, engine, draw helpers (all art in code)
 src/game/maps/           Editable tile maps (friary grounds first)
 src/game/audio/          original Web Audio chiptune stub (no audio files)
 src/lib/                 RULES: plain JavaScript (save, movement, quests, dialogue, …)
-docs/                    these notes, the rules, the world, and concept references
+scripts/                 Art-sheet renderer (string maps → docs/art/*.png)
+docs/                    notes, rules, world, concept refs, art/ contact sheets
 ```
 
 **Why are the rules in plain functions?** Each system (the day and bells, Vigor, Spiritual Health, encounters, the Rosary, ranks) becomes a small file in `src/lib/` with a matching `*.test.js` beside it. The menus call those functions, and the tests call the same ones, so you can check the rules without opening a browser (`npm test`). That's how Brick City works too.
@@ -95,12 +96,69 @@ Keyboard map: Arrows/WASD move · Z/Enter/Space = A · X/Escape = B · M mute. T
 ### How to run tests
 
 ```bash
-npm test          # Vitest: save, input, callings, order emblems (pure data)
+npm test          # Vitest: save, input, callings, order emblems, art sheets
 npm run lint      # ESLint with Next 16 flat config
 npm run build     # production build (same as Vercel)
+npm run art:sheets  # bake docs/art/*.png from scripts/ string maps
 ```
 
 Tests live next to the code (`src/lib/*.test.js`) and run in **Node**, not a browser — because save/input/callings are pure functions.
+
+### Beginner: art sheets (4-colour pixel discipline)
+
+CJ is learning to code — this section explains the **look-first** art pipeline in `scripts/` and `docs/art/`. Game Pixi code is **not** updated in the art-sheets PR; these PNGs are the visual spec to approve before porting.
+
+#### What is a palette index?
+
+A palette is a short list of colours, numbered from **0**. Index **0** is usually the lightest, **3** is usually the dark outline (“ink”). When we draw art as text, the character `'2'` means “use colour number 2 from this palette,” not the digit two as a colour itself.
+
+#### Why only 4 colours?
+
+The Game Boy Color could only show a few colours per sprite or background block. Limiting ourselves to **lightest / light / dark / ink** keeps shapes readable, stops muddy gradients, and matches the calm look of early handheld RPGs. No `mixHex` ramps in the sheet pipeline — every swatch is authored on purpose.
+
+#### How string-map pixel art works
+
+Each tile or sprite is an array of strings, one string per row:
+
+```text
+....3333....
+...322223...
+..32011023..
+```
+
+- `.` (or space) = empty / transparent  
+- `0` `1` `2` `3` = palette indices  
+
+CJ can edit the silhouette in the source file without an image editor. Width is the longest row; shorter rows are padded with `.`.
+
+#### How the bake / pixel pen works
+
+1. `createPen(w, h)` makes an RGBA buffer (four bytes per pixel: red, green, blue, alpha).  
+2. `blitMap(rows, paletteHex)` walks the string map and `put()`s the matching RGB.  
+3. `scaleNearest(buffer, 4)` enlarges with **nearest-neighbour** (each logical pixel becomes a 4×4 block of the same colour).  
+4. `encodePng` writes a deterministic PNG (same pixels → same file bytes).
+
+Technique inspiration: Marathon City’s pixel pen (RGBA buffer → nearest-neighbour texture). We copy **none** of its art, palettes, or logos.
+
+#### Why whole-number scaling keeps pixels crisp
+
+If you scale by 2.7× or stretch with CSS smoothing, the GPU blends neighbouring colours and edges look soft or uneven. Scaling by **2, 3, or 4** only duplicates pixels, so squares stay square. Sheets always use `SHEET_SCALE = 4`.
+
+#### How to add or edit a tile or sprite
+
+1. Open the right data file under `scripts/lib/` (`tiles.mjs`, `buildings.mjs`, `characters.mjs`, `uiArt.mjs`, or `palettes.mjs`).  
+2. Edit the string map (or add a new object with `id`, `label`, `paletteId` / `palette`, and `rows`).  
+3. Keep **≤4** opaque colours per asset (tests enforce this).  
+4. Re-bake the PNGs:
+
+```bash
+npm run art:sheets
+```
+
+5. Open `docs/art/*.png` (or the PR preview) and check the look.  
+6. `npm test` re-checks determinism and the 4-colour limit.
+
+Committed outputs live in [`docs/art/`](art/): `palettes.png`, `tiles.png`, `buildings.png`, `characters.png`, `ui.png`, `mock-friary-yard.png`, `option-a-vs-b.png`.
 
 ### How pixel art is drawn in code (graphics upgrade)
 
