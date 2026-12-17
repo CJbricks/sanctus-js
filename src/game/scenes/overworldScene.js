@@ -15,6 +15,7 @@ import { lookForNpc, lookForRank } from "@/game/art/characters";
 import { characterCacheKey, clearTextureCache } from "@/game/art/textureCache";
 import { FRIARY_MAP, MAP_ID, TILE } from "@/game/town";
 import { TILE_SIZE, VIEW_HEIGHT, VIEW_WIDTH } from "@/lib/constants";
+import { chooseWorldScale, frameCamera } from "@/lib/viewport";
 import { facingFromAction, facingTile, tryStep } from "@/lib/movement";
 import { applyQuestAction, currentObjective } from "@/lib/quests";
 
@@ -58,6 +59,13 @@ export function createOverworldScene(hooks) {
 
   let hudSprite = null;
   let hudText = "";
+  // CSS pixels of the playfield. The engine updates these on resize.
+  let viewCssW = VIEW_WIDTH;
+  let viewCssH = VIEW_HEIGHT;
+  let viewScale = 1;
+  // paintObjectiveCanvas is 9px tall. Kept here so the banner and the
+  // dialogue plate can share one gap.
+  const OBJECTIVE_H = 9;
 
   let state = syncFromSave(hooks.save);
   /** @type {Set<string>} */
@@ -101,21 +109,32 @@ export function createOverworldScene(hooks) {
     sprite.visible = true;
   }
 
+  function layoutHud() {
+    if (!hudSprite) return;
+    // Bottom-left of the playfield, in screen pixels. Scaling the 9px
+    // plate by the same integer as the yard keeps the letters crisp.
+    // WHY every resize, not only when the words change: the first paint
+    // happens before the host has its desktop size. Skipping the move
+    // left the plate on the building.
+    hudSprite.scale.set(viewScale);
+    hudSprite.x = 8;
+    hudSprite.y = Math.round(viewCssH - OBJECTIVE_H * viewScale - 6);
+  }
+
   function paintHud() {
     const text = currentObjective(state);
-    if (text === hudText && hudSprite) return;
-    hudText = text;
-    const tex = nearest(paintObjectiveCanvas(text));
-    if (!hudSprite) {
-      hudSprite = new Sprite(tex);
-      hudSprite.roundPixels = true;
-      root.addChild(hudSprite);
-    } else {
-      hudSprite.texture = tex;
+    if (text !== hudText || !hudSprite) {
+      hudText = text;
+      const tex = nearest(paintObjectiveCanvas(text));
+      if (!hudSprite) {
+        hudSprite = new Sprite(tex);
+        hudSprite.roundPixels = true;
+        root.addChild(hudSprite);
+      } else {
+        hudSprite.texture = tex;
+      }
     }
-    // Sits on the bottom edge. The dialogue plate covers it while someone is talking.
-    hudSprite.x = 8;
-    hudSprite.y = VIEW_HEIGHT - 11;
+    layoutHud();
   }
 
   function paint() {
@@ -143,14 +162,19 @@ export function createOverworldScene(hooks) {
     // in front of the door. Farther south, follow the player normally.
     const lookUp = state.y <= 8 ? TILE * 2 : 0;
     const focusY = state.y * TILE + TILE / 2 - lookUp;
-    let camX = focusX - VIEW_WIDTH / 2;
-    let camY = focusY - VIEW_HEIGHT / 2;
-    const maxX = map.width * TILE - VIEW_WIDTH;
-    const maxY = map.height * TILE - VIEW_HEIGHT;
-    camX = Math.max(0, Math.min(maxX, camX));
-    camY = Math.max(0, Math.min(maxY, camY));
-    world.x = Math.round(-camX);
-    world.y = Math.round(-camY);
+    const viewW = viewCssW / viewScale;
+    const viewH = viewCssH / viewScale;
+    const framed = frameCamera({
+      focusX,
+      focusY,
+      viewW,
+      viewH,
+      mapPixelW: map.width * TILE,
+      mapPixelH: map.height * TILE,
+    });
+    // Integer zoom + integer camera. A half pixel shimmers while walking.
+    world.scale.set(viewScale);
+    world.position.set(-framed.camX * viewScale, -framed.camY * viewScale);
   }
 
   function emitState() {
@@ -269,6 +293,16 @@ export function createOverworldScene(hooks) {
     applySave(save) {
       state = syncFromSave(save);
       paint();
+    },
+    setViewport(cssW, cssH) {
+      viewCssW = Math.max(1, Math.round(cssW));
+      viewCssH = Math.max(1, Math.round(cssH));
+      viewScale = chooseWorldScale(viewCssW, viewCssH, TILE_SIZE);
+      centerCamera();
+      paintHud();
+    },
+    getPixelScale() {
+      return viewScale;
     },
     tick(deltaMs) {
       stepCooldown = Math.max(0, stepCooldown - deltaMs);
