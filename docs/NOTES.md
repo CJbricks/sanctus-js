@@ -67,7 +67,7 @@ Read this after cloning. It explains the code that actually runs today — title
 ### How a frame gets drawn
 
 1. `GameCanvas` mounts and calls `createGameEngine(host)`.
-2. Pixi makes a **320×288** canvas (`VIEW_WIDTH` × `VIEW_HEIGHT`). CSS stretches it with `image-rendering: pixelated` so 32×32 tiles stay sharp.
+2. Pixi sizes the canvas to the **playfield** (the flex area above the D-pad), not a fixed 320×288 bitmap. Title and calling screens are still drawn on a 320×288 board, then integer-scaled to fit. The yard uses an integer zoom (usually **2× on a desktop**) so 32×32 tiles stay sharp. See **Desktop viewport** below.
 3. The engine shows either `titleScene` or `callingScene`. Each scene owns a Pixi `Container` full of `Graphics` rectangles and `Text`.
 4. Pixi's ticker calls `scene.tick(deltaMs)` every frame (used for the blinking "Press A" prompt).
 5. When you pick a calling, React shows `DialogueBox` **over** the canvas — the world draw and the UI text stay separate on purpose.
@@ -207,7 +207,7 @@ save.js (map, position, facing, rank, tasks)
 
 - `src/lib/movement.js` is pure: `tryStep` moves one tile if `canWalk` says yes (and NPCs count as blockers).
 - The overworld scene holds arrow/WASD keys, steps every ~160ms, and animates a 4-frame walk on the 32×40 sprite (`src/game/art/characters.js`).
-- Camera keeps the player near the center of the 320×288 view, clamped to the map edges.
+- Camera keeps the player near the center of the **current playfield**. In the yard it looks up so the roof stays on screen. It clamps to the map. If the window can show the whole courtyard, the map is centered with an even margin.
 
 #### Dialogue
 
@@ -257,6 +257,21 @@ The drawing is split the same way Brick City splits it. Each file has one job:
 **What you should see.** A pitched terracotta roof with a shaded side, plaster courses, stone corners, windows with a frame and a cross mullion, a wooden door whose steps end on the yard edge, a small bell-cote with a plain stone cross (no figure), and a 3×5 sign that says FRIARY. The yard has flagstones, a low stone wall with a gate, herb beds, a cypress, an olive, a well, and a bench. The pilgrim has lay clothes. The Local Servant has a brown habit, a cord with three knots, and a tonsure. Press A in front of him for the dialogue plate: cream fill, dark frame, bitmap letters.
 
 Tests that guard this live next to the code: `buildingKit.test.js` (audit + mats), `townThemes.test.js`, `town.test.js`, `sprites.test.js`, `font3x5.test.js`, and the save tests in `src/lib/save.test.js`.
+
+### Desktop viewport (why the playfield is large)
+
+A 320×288 board at 2× is 640×576. On a 1440×900 monitor that is still a small card, which is what CJ saw. Brick City does not do that: the play screen is a full-window column and the world is zoomed by an integer so each game pixel is a block of screen pixels.
+
+SANCTUS uses that sizing only (not Brick City's theme):
+
+| Piece | What it does |
+|---|---|
+| `.game-shell` | `100dvh` column. The frame flexes. The D-pad and A/B stay on screen. |
+| `src/lib/viewport.js` | `chooseWorldScale` picks 1×–4×, aiming at about **72 screen pixels per 32px tile**, never fewer than 8×6 tiles. A 1280×800 or 1440×900 window lands on **2×**, and the view is wider than the old 320px board. |
+| Camera | `frameCamera` clamps while the view is a crop. If the whole courtyard fits, it centers the map. |
+| Title / calling | Still a 320×288 board, integer-scaled with `placeFixedScreen` (`integerPixelScale`) and centered. |
+| Crisp pixels | Pixi `scaleMode: "nearest"`, `roundPixels: true`, `resolution: 1`, `imageSmoothingEnabled = false` on a 2D canvas, CSS `image-rendering: pixelated`. |
+| Objective + dialogue | The `FIND THE LOCAL SERVANT.` plate stays at the bottom-left of the playfield. The GBC dialogue canvas sits **above** it, scaled by the same integer, so neither is cut off. |
 
 ### What to build next (for learners)
 
@@ -315,6 +330,7 @@ Tests that guard this live next to the code: `buildingKit.test.js` (audit + mats
 | D43 | 2026-11-27 | **First Franciscan playable slice:** friary grounds + street edge map, walk + dialogue, three entry tasks → Postulant, save fields for map/facing/tasks; Dominican/Carmelite stay "coming soon" | CJ slice briefing |
 | D44 | 2026-11-27 | **Graphics quality upgrade:** shared shade-ramp palette + pixel helpers, richer tiles/characters/UI frames, texture cache; Brick City techniques only (no copied art) | CJ art briefing |
 | D45 | 2026-12-17 | **Friary benchmark screen:** one courtyard (friary + archway) drawn from `buildingKit.js` / `townThemes.js` / offscreen `art.js`, with chibi pilgrim + Local Servant, integer pixel scale, and GBC dialogue. Next.js and `eslint-config-next` at 16.5.3. No extra towns or quests | Visual sign-off milestone |
+| D46 | 2026-12-17 | **Desktop viewport:** the playfield fills the window. The yard zooms by an integer near 72px per tile (2× on 1280×800 and 1440×900) instead of capping a 320×288 board at 2×. Objective plate stays bottom-left; dialogue sits above it. Brick City's sizing only | CJ: the desktop screen was tiny |
 
 **Changelog — house names (2026-11-22).** Earlier docs used *St. Juniper Friary*, *House of St. Raymond*, and *Monastery of St. Elijah*. Those labels are retired everywhere except this note and the legacy map in `src/lib/callings.js` (for save migration). Cities stay Five Bridges City, Capitol City, and Thornback.
 

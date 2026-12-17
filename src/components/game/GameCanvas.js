@@ -19,6 +19,7 @@ import { useEffect, useRef } from "react";
  * @param {(state: object) => void} [props.onStateChange]
  * @param {() => void} [props.onOpenMenu]
  * @param {(engine: object | null) => void} [props.onReady]
+ * @param {(info: { cssW: number, cssH: number, scale: number, mode: string }) => void} [props.onViewport]
  */
 export function GameCanvas({
   onCallingChosen,
@@ -26,6 +27,7 @@ export function GameCanvas({
   onStateChange,
   onOpenMenu,
   onReady,
+  onViewport,
 }) {
   const hostRef = useRef(null);
   const engineRef = useRef(null);
@@ -35,6 +37,7 @@ export function GameCanvas({
   const stateRef = useRef(onStateChange);
   const menuRef = useRef(onOpenMenu);
   const readyRef = useRef(onReady);
+  const viewportRef = useRef(onViewport);
 
   useEffect(() => {
     chosenRef.current = onCallingChosen;
@@ -51,6 +54,9 @@ export function GameCanvas({
   useEffect(() => {
     readyRef.current = onReady;
   }, [onReady]);
+  useEffect(() => {
+    viewportRef.current = onViewport;
+  }, [onViewport]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -64,6 +70,7 @@ export function GameCanvas({
       onDialogue: (payload) => dialogueRef.current?.(payload),
       onStateChange: (s) => stateRef.current?.(s),
       onOpenMenu: () => menuRef.current?.(),
+      onViewport: (info) => viewportRef.current?.(info),
     })).then((engine) => {
       if (cancelled) {
         engine.destroy();

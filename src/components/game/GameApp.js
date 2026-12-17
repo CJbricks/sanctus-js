@@ -32,8 +32,6 @@ import {
   getCalling,
   isCallingPlayable,
 } from "@/lib/callings";
-import { VIEW_HEIGHT, VIEW_WIDTH } from "@/lib/constants";
-import { integerPixelScale } from "@/lib/scale";
 import { CONTROL_HELP, actionFromKey } from "@/lib/input";
 import {
   advanceDialogue,
@@ -64,18 +62,15 @@ export function GameApp() {
     return subscribeAudio((snap) => setMutedState(snap.muted));
   }, []);
 
-  // Whole-number canvas scale. A fractional CSS width blurs the pixels.
-  useEffect(() => {
-    function applyScale() {
-      const availW = window.innerWidth - 32;
-      const availH = window.innerHeight - 210;
-      const fitted = integerPixelScale(availW, availH, VIEW_WIDTH, VIEW_HEIGHT);
-      const scale = Math.min(2, fitted);
-      document.documentElement.style.setProperty("--game-scale", String(scale));
-    }
-    applyScale();
-    window.addEventListener("resize", applyScale);
-    return () => window.removeEventListener("resize", applyScale);
+  // The engine reports the integer zoom (1 on a phone, 2 on a desktop).
+  // Dialogue and the objective plate both use it, so letters stay on
+  // whole pixels with the yard. The old cap of 2× on a 320×288 board
+  // is what left the desktop game in a small box.
+  const handleViewport = useCallback((info) => {
+    if (!info?.scale) return;
+    const scale = String(info.scale);
+    document.documentElement.style.setProperty("--pixel-scale", scale);
+    document.documentElement.style.setProperty("--game-scale", scale);
   }, []);
 
   // Typewriter tick while a dialogue is open.
@@ -223,7 +218,7 @@ export function GameApp() {
 
   return (
     <Box className="game-shell" data-testid="game-app">
-      <HStack className="game-topbar" justify="space-between" mb={3}>
+      <HStack className="game-topbar" justify="space-between">
         <Text className="game-brand">SANCTUS</Text>
         <HStack gap={2}>
           <Button
@@ -262,6 +257,7 @@ export function GameApp() {
           onDialogue={handleDialogue}
           onStateChange={handleStateChange}
           onOpenMenu={handleOpenMenu}
+          onViewport={handleViewport}
           onReady={(engine) => {
             engineRef.current = engine;
             setReady(Boolean(engine));
@@ -318,7 +314,7 @@ export function GameApp() {
         onHold={(action, isDown) => forwardAction(action, { held: isDown })}
       />
 
-      <Text className="control-help" mt={3}>
+      <Text className="control-help">
         {CONTROL_HELP} · M mute
       </Text>
     </Box>

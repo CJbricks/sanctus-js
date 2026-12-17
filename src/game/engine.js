@@ -13,6 +13,7 @@
 
 import { Application, Container, TextureStyle } from "pixi.js";
 import { VIEW_HEIGHT, VIEW_WIDTH } from "@/lib/constants";
+import { PIXEL_SCALE_MODE, applyCrispCanvas, placeFixedScreen } from "@/lib/viewport";
 import {
   playConfirmBeep,
   playCursorTick,
@@ -34,26 +35,38 @@ import { loadSave } from "@/lib/save";
  * @param {(state: object) => void} [handlers.onStateChange]
  * @param {() => void} [handlers.onOpenMenu]
  * @param {() => void} [handlers.onTitle]
+ * @param {(info: { cssW: number, cssH: number, scale: number, mode: string }) => void} [handlers.onViewport]
  */
 export async function createGameEngine(host, handlers) {
   // Nearest-neighbor is the default for every texture this app uploads.
-  // CSS then scales the canvas by a whole number of pixels (see --game-scale).
-  TextureStyle.defaultOptions.scaleMode = "nearest";
+  // The world is then zoomed by a whole number of screen pixels.
+  TextureStyle.defaultOptions.scaleMode = PIXEL_SCALE_MODE;
 
   const app = new Application();
-  await app.init({
-    width: VIEW_WIDTH,
-    height: VIEW_HEIGHT,
+  const bootW = Math.max(VIEW_WIDTH, Math.round(host.clientWidth) || 0);
+  const bootH = Math.max(VIEW_HEIGHT, Math.round(host.clientHeight) || 0);
+  const initOptions = {
+    width: bootW,
+    height: bootH,
     backgroundColor: 0x6d8a3e,
     antialias: false,
+    // WHY resolution 1: devicePixelRatio would make the integer zoom
+    // land between screen pixels. roundPixels keeps sprites on the grid.
     roundPixels: true,
     resolution: 1,
     autoDensity: false,
-  });
+  };
+  try {
+    await app.init({ ...initOptions, preference: "webgl" });
+  } catch {
+    await app.init({ ...initOptions, preference: "canvas" });
+  }
 
   const canvas = app.canvas;
-  canvas.style.imageRendering = "pixelated";
+  canvas.style.width = "100%";
+  canvas.style.height = "100%";
   canvas.style.display = "block";
+  applyCrispCanvas(canvas);
   host.appendChild(canvas);
 
   const stageRoot = new Container();
@@ -63,6 +76,40 @@ export async function createGameEngine(host, handlers) {
   let scene = null;
   /** @type {"title"|"calling"|"overworld"} */
   let mode = "title";
+  let lastW = 0;
+  let lastH = 0;
+
+  /**
+   * Size the renderer to the playfield. Menus are a 320×288 board
+   * integer-scaled and centered. The yard zooms inside the same pixels
+   * so a desktop shows more than one handheld screen.
+   */
+  function layoutScene() {
+    const cssW = Math.round(host.clientWidth);
+    const cssH = Math.round(host.clientHeight);
+    if (cssW < 2 || cssH < 2 || !scene) return;
+    lastW = cssW;
+    lastH = cssH;
+    if (app.renderer.width !== cssW || app.renderer.height !== cssH) {
+      app.renderer.resize(cssW, cssH);
+    }
+    if (mode === "overworld" && typeof scene.setViewport === "function") {
+      scene.root.scale.set(1);
+      scene.root.position.set(0, 0);
+      scene.setViewport(cssW, cssH);
+      handlers.onViewport?.({
+        cssW,
+        cssH,
+        scale: scene.getPixelScale?.() ?? 1,
+        mode,
+      });
+      return;
+    }
+    const placed = placeFixedScreen(cssW, cssH, VIEW_WIDTH, VIEW_HEIGHT);
+    scene.root.scale.set(placed.scale);
+    scene.root.position.set(placed.x, placed.y);
+    handlers.onViewport?.({ cssW, cssH, scale: placed.scale, mode });
+  }
 
   function showScene(next, nextMode) {
     if (scene) {
@@ -72,6 +119,7 @@ export async function createGameEngine(host, handlers) {
     scene = next;
     mode = nextMode;
     stageRoot.addChild(scene.root);
+    layoutScene();
   }
 
   function showTitle() {
@@ -130,6 +178,9 @@ export async function createGameEngine(host, handlers) {
   showTitle();
 
   app.ticker.add((ticker) => {
+    const w = Math.round(host.clientWidth);
+    const h = Math.round(host.clientHeight);
+    if (w !== lastW || h !== lastH) layoutScene();
     scene?.tick?.(ticker.deltaMS);
   });
 

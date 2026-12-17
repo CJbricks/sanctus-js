@@ -3,8 +3,8 @@
  * Page chrome and pixel-art rendering rules for SANCTUS.
  *
  * WHY image-rendering: pixelated:
- * Soft bilinear scaling blurs 32×32 tiles. Nearest-neighbor keeps hard
- * edges when the logical 320×288 canvas is stretched to fit the phone.
+ * The playfield fills the window and the yard is zoomed by a whole
+ * number (see src/lib/viewport.js). A fractional stretch blurs tiles.
  */
 
 :root {
@@ -25,7 +25,7 @@
 html,
 body {
   margin: 0;
-  min-height: 100%;
+  height: 100%;
   background:
     radial-gradient(ellipse at top, rgba(201, 162, 39, 0.12), transparent 55%),
     linear-gradient(180deg, var(--sanctus-bg-top), var(--sanctus-bg-bottom));
@@ -34,13 +34,22 @@ body {
 }
 
 body {
-  display: flex;
-  justify-content: center;
-  padding: 16px;
+  /* The playfield is a full-window column. A scrollbar would shrink it. */
+  overflow: hidden;
+  height: 100dvh;
 }
 
 .game-shell {
-  width: calc(var(--game-scale) * 320px);
+  /* WHY 100dvh: a 320×288 board, even at 2×, stays a small card on a
+     desktop. Brick City's play screen fills the window; this column
+     does the same. The D-pad stays a fixed strip under the yard. */
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 8px 12px 10px;
+  box-sizing: border-box;
 }
 
 .game-brand {
@@ -49,21 +58,30 @@ body {
   color: var(--sanctus-gold);
 }
 
+.game-topbar {
+  flex: none;
+  margin-bottom: 8px;
+}
+
 .game-frame {
   position: relative;
-  width: calc(var(--game-scale) * 320px);
-  height: calc(var(--game-scale) * 288px);
-  border: calc(var(--game-scale) * 2px) solid var(--sanctus-frame);
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 4px solid var(--sanctus-frame);
   background: #1c140e;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   overflow: hidden;
 }
 
-.game-canvas-host,
+.game-canvas-host {
+  position: absolute;
+  inset: 0;
+}
+
 .game-canvas-host canvas {
   display: block;
-  width: calc(var(--game-scale) * 320px);
-  height: calc(var(--game-scale) * 288px);
+  width: 100%;
+  height: 100%;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -71,6 +89,7 @@ body {
 .boot-overlay {
   position: absolute;
   inset: 0;
+  z-index: 5;
   display: grid;
   place-items: center;
   background: rgba(13, 21, 36, 0.85);
@@ -80,8 +99,10 @@ body {
 
 .dialogue-box {
   position: absolute;
-  left: calc(var(--game-scale) * 8px);
-  bottom: 0;
+  left: 8px;
+  /* Sit above the 9px objective plate so the two do not cover each other. */
+  bottom: calc(9px * var(--pixel-scale, 2) + 10px);
+  max-width: calc(100% - 16px);
   padding: 0;
   margin: 0;
   background: transparent;
@@ -94,7 +115,7 @@ body {
 
 .dialogue-box canvas {
   display: block;
-  width: calc(var(--game-scale) * 304px);
+  width: calc(var(--pixel-scale, 2) * 304px);
   height: auto;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
@@ -129,6 +150,8 @@ body {
 }
 
 .control-help {
+  flex: none;
+  margin-top: 8px;
   font-size: 7px;
   line-height: 1.6;
   opacity: 0.75;
@@ -136,11 +159,12 @@ body {
 }
 
 .touch-bar {
+  flex: none;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  margin-top: 16px;
+  margin-top: 10px;
   touch-action: none;
   user-select: none;
 }
@@ -180,10 +204,26 @@ body {
   border-radius: 50%;
 }
 
-@media (min-width: 720px) {
-  /* Desktop still shows touch controls so CJ can click them while learning.
-     The shell width stays an integer multiple of the 320px canvas. */
+@media (max-width: 520px) {
   .game-shell {
-    width: calc(var(--game-scale) * 320px);
+    padding: 6px;
+  }
+
+  .d-pad {
+    grid-template-columns: repeat(3, 40px);
+    grid-template-rows: repeat(3, 40px);
+  }
+
+  .face-btn {
+    width: 52px;
+    height: 52px;
+  }
+}
+
+@media (min-width: 900px) {
+  /* Desktop still shows the D-pad so it can be clicked while learning. */
+  .touch-bar {
+    padding-left: 12px;
+    padding-right: 12px;
   }
 }
